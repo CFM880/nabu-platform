@@ -121,8 +121,16 @@ void nabu_pdc_restore(void)
 			pr_warn("nabu: PDC pin %d config did not stick\n", i);
 	}
 
-	for (i = 0; i < NABU_PDC_ENABLE_REGS; i++)
-		pdc_reg_write(IRQ_ENABLE_BANK, i, nabu_pdc_enabled[i]);
+	for (i = 0; i < NABU_PDC_ENABLE_REGS; i++) {
+		/*
+		 * nabu: the enable banks also contain bits the firmware set
+		 * for wake sources this driver never touched, so only restore
+		 * them on HW where the per-pin enable really lives there.
+		 * From 3.2 on the enable bit is part of IRQ_i_CFG above.
+		 */
+		if (pdc_version < PDC_VERSION_3_2)
+			pdc_reg_write(IRQ_ENABLE_BANK, i, nabu_pdc_enabled[i]);
+	}
 }
 EXPORT_SYMBOL_GPL(nabu_pdc_restore);
 
@@ -149,11 +157,15 @@ static struct syscore nabu_pdc_syscore __maybe_unused = {
 static int __init nabu_pdc_syscore_init(void)
 {
 	/*
-	 * nabu: disabled for the moment - restoring the saved enable banks
-	 * overwrites whatever the firmware left in them, which can disarm wake
-	 * sources the driver never touched.  Kept for reference; see
-	 * docs/port-6.18.md.
+	 * nabu: the PDC configuration lives in the always-on domain and is
+	 * lost when it is power collapsed, exactly like on the vendor kernel.
+	 * Without a restore a later deep sleep can no longer be woken by the
+	 * PMIC interrupt (measured: the system stays in AOSS until the 15 s
+	 * power-button reset).  Only the pins this driver programmed are
+	 * restored, and on >= 3.2 the enable bit is part of that config, so
+	 * nothing the firmware set up is clobbered.
 	 */
+	register_syscore(&nabu_pdc_syscore);
 	return 0;
 }
 arch_initcall(nabu_pdc_syscore_init);
