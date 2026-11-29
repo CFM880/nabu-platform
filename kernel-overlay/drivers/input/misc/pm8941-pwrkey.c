@@ -97,6 +97,7 @@ struct pm8941_pwrkey {
 	bool suspended;
 	bool swallow_release;
 	bool consumed_press;	/* the wake press was swallowed */
+	bool mem_suspend;	/* the last suspend was a platform mem entry */
 	ktime_t drop_until;
 
 	unsigned int revision;
@@ -398,6 +399,7 @@ static int pm8941_pwrkey_suspend(struct device *dev)
 	 */
 	if (pm_suspend_target_state == PM_SUSPEND_MEM) {
 		pwrkey->suspended = true;
+		pwrkey->mem_suspend = true;
 		pwrkey->drop_until = 0;
 
 		/*
@@ -446,14 +448,23 @@ static int pm8941_pwrkey_resume(struct device *dev)
 	pwrkey->consumed_press = false;
 
 	/*
-	 * nabu: the press that woke the system is consumed above, so the
-	 * compositor never sees an input event and leaves the panel dark
-	 * until something else happens (measured: only plugging the charger
-	 * lit it).  Report KEY_WAKEUP instead of KEY_POWER: the compositor
-	 * treats any key as activity and shows the lock screen, while logind
-	 * and gsd only act on KEY_POWER and therefore cannot re-suspend the
-	 * tablet because of it.
+	 * nabu: the press that woke the system never reaches us as an input
+	 * event: the PM wake path consumes the armed PON interrupt (it
+	 * disables the IRQ and marks it suspended) and a short press is over
+	 * by the time resume_device_irqs() runs, so neither the IRQ handler
+	 * nor PON_RT_STS sees it.  The compositor then never gets the
+	 * activity event that unblanks the panel and keeps the backlight off
+	 * (measured: only plugging the charger lit it).  A platform mem entry
+	 * can only end on a wakeup, so report KEY_WAKEUP once for every such
+	 * resume: the compositor treats any key as activity and shows the
+	 * lock screen, while logind and gsd only act on KEY_POWER and
+	 * therefore cannot re-suspend the tablet because of it.
 	 */
+	if (pwrkey->mem_suspend) {
+		pwrkey->mem_suspend = false;
+		report_wake = true;
+	}
+
 	if (!report_wake && !regmap_read(pwrkey->regmap,
 					 pwrkey->baseaddr + PON_RT_STS, &sts))
 		report_wake = !!(sts & pwrkey->data->status_bit);
