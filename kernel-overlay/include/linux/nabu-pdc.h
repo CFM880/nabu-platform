@@ -18,6 +18,7 @@ void nabu_pdc_restore(void);
 
 /* pin accessors, by absolute PDC pin number */
 void nabu_pdc_enable_pin(int pin);
+void nabu_pdc_disable_pin(int pin);
 unsigned int nabu_pdc_pin_irq(int pin);
 u32 nabu_pdc_pin_cfg(int pin);
 u32 nabu_pdc_pin_enabled(int pin);

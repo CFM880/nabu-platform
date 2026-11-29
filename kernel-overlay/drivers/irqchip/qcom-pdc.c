@@ -259,6 +259,20 @@ void nabu_pdc_enable_pin(int pin)
 }
 EXPORT_SYMBOL_GPL(nabu_pdc_enable_pin);
 
+/* undo nabu_pdc_enable_pin() once the mem entry is over */
+void nabu_pdc_disable_pin(int pin)
+{
+	unsigned long flags;
+
+	if (pin < 0 || pin >= NABU_PDC_MAX_PIN)
+		return;
+
+	raw_spin_lock_irqsave(&pdc_lock, flags);
+	__pdc_enable_intr(pin, false);
+	raw_spin_unlock_irqrestore(&pdc_lock, flags);
+}
+EXPORT_SYMBOL_GPL(nabu_pdc_disable_pin);
+
 /*
  * nabu_pdc_pin_irq - virq mapped to a PDC pin, 0 if the pin is unused.
  *

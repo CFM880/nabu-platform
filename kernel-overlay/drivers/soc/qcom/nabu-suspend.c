@@ -27,6 +27,7 @@
 #include <linux/init.h>
 #include <linux/irqflags.h>
 #include <linux/kernel.h>
+#include <linux/nabu-pdc.h>
 #include <linux/nabu-pwrkey.h>
 #include <linux/psci.h>
 #include <linux/suspend.h>
@@ -37,6 +38,9 @@
 
 #define NABU_SETTLE_MS	2000	/* longer than this: a real wakeup */
 #define NABU_WINDOW_MS	1500	/* only retry inside this window */
+
+/* PDC pin the SPMI arbiter summary (and so every PMIC interrupt) arrives on */
+#define NABU_PDC_SPMI_PIN	1
 
 static int nabu_suspend_enter(suspend_state_t state)
 {
@@ -95,9 +99,30 @@ static int nabu_suspend_enter(suspend_state_t state)
 	return 0;
 }
 
+/*
+ * The SPMI arbiter summary is a chained PDC pin: the IRQ core neither
+ * enables it as a wake source nor (un)masks it around suspend, and
+ * pdc_setup_pin_mapping() left it disabled at probe.  Without the PDC enable
+ * a PMIC interrupt cannot take the SoC out of AOSS, which is exactly the
+ * "stays asleep until the 15 s reset" failure.  Force it on for the entry
+ * and put it back once the resume is complete.
+ */
+static int nabu_suspend_prepare_late(void)
+{
+	nabu_pdc_enable_pin(NABU_PDC_SPMI_PIN);
+	return 0;
+}
+
+static void nabu_suspend_finish(void)
+{
+	nabu_pdc_disable_pin(NABU_PDC_SPMI_PIN);
+}
+
 static const struct platform_suspend_ops nabu_suspend_ops = {
 	.valid = suspend_valid_only_mem,
+	.prepare_late = nabu_suspend_prepare_late,
 	.enter = nabu_suspend_enter,
+	.finish = nabu_suspend_finish,
 };
 
 /*
