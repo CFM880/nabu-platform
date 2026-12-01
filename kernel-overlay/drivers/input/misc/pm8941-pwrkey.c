@@ -743,6 +743,12 @@ static int pm8941_pwrkey_probe(struct platform_device *pdev)
 	}
 
 	input_set_capability(pwrkey->input, EV_KEY, pwrkey->code);
+	/*
+	 * nabu: KEY_WAKEUP is reported from .resume() so the compositor gets an
+	 * activity event and unblanks the panel.  Without the capability the
+	 * input core silently drops it.
+	 */
+	input_set_capability(pwrkey->input, EV_KEY, KEY_WAKEUP);
 
 	pwrkey->input->name = pwrkey->data->name;
 	pwrkey->input->phys = pwrkey->data->phys;
