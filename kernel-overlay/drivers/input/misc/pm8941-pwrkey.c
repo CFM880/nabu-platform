@@ -510,11 +510,27 @@ static const struct dev_pm_ops pm8941_pwr_key_pm_ops = {
 
 static struct pm8941_pwrkey *nabu_pwrkey;
 
+/*
+ * The SDAM black box writes several PMIC registers over SPMI exactly in the
+ * phases where the bus is about to be gated (PM_SUSPEND_PREPARE, .suspend,
+ * .suspend_noirq, .resume).  A single stalled transaction there hangs the
+ * suspend before it even starts, which is worse than losing the diagnostics.
+ * Off by default; boot with "nabu.suspend_marks" to collect a trace.
+ */
+static bool nabu_suspend_marks;
+
+static int __init nabu_suspend_marks_setup(char *str)
+{
+	nabu_suspend_marks = true;
+	return 1;
+}
+__setup("nabu.suspend_marks", nabu_suspend_marks_setup);
+
 void nabu_suspend_mark(u8 v)
 {
 	static u8 idx;
 
-	if (!nabu_pwrkey)
+	if (!nabu_pwrkey || !nabu_suspend_marks)
 		return;
 
 	regmap_write(nabu_pwrkey->regmap, NABU_SDAM_MARK_REG, v);
@@ -528,7 +544,7 @@ void nabu_suspend_word(u8 off, u32 v)
 {
 	int i;
 
-	if (!nabu_pwrkey)
+	if (!nabu_pwrkey || !nabu_suspend_marks)
 		return;
 
 	for (i = 0; i < 4; i++)
