@@ -50,6 +50,9 @@ static int nabu_suspend_enter(suspend_state_t state)
 	if (!psci_ops.cpu_suspend)
 		return -EOPNOTSUPP;
 
+	/* phase marker: about to hand the SoC to PSCI (SDAM black box) */
+	nabu_suspend_mark(0xe1);
+
 	/*
 	 * PSCI returns immediately while any interrupt is pending at the GIC,
 	 * and the SPMI arbiter summary is a chained interrupt, so
@@ -109,6 +112,8 @@ static int nabu_suspend_enter(suspend_state_t state)
  */
 static int nabu_suspend_prepare_late(void)
 {
+	/* phase marker: platform entry prepared, CPUs about to go down */
+	nabu_suspend_mark(0xe0);
 	nabu_pdc_enable_pin(NABU_PDC_SPMI_PIN);
 	return 0;
 }
@@ -134,6 +139,8 @@ static const struct platform_suspend_ops nabu_suspend_ops = {
  */
 static void nabu_syscore_resume(void *data)
 {
+	/* phase marker: .enter() returned, the SoC really woke up */
+	nabu_suspend_mark(0xe2);
 	nabu_pwrkey_allow_wake();
 }
 

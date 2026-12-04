@@ -530,7 +530,14 @@ void nabu_suspend_mark(u8 v)
 {
 	static u8 idx;
 
-	if (!nabu_pwrkey || !nabu_suspend_marks)
+	if (!nabu_pwrkey)
+		return;
+	/*
+	 * The 0xEx phase markers (prepare_late / enter / syscore resume) are
+	 * always written: they are the only way to tell a failed board where
+	 * the suspend died.  Everything else stays behind nabu.suspend_marks.
+	 */
+	if (!nabu_suspend_marks && v < 0xe0)
 		return;
 
 	regmap_write(nabu_pwrkey->regmap, NABU_SDAM_MARK_REG, v);
