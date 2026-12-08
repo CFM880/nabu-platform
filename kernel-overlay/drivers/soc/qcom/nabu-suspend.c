@@ -115,6 +115,18 @@ static int nabu_suspend_prepare_late(void)
 	/* phase marker: platform entry prepared, CPUs about to go down */
 	nabu_suspend_mark(0xe0);
 	nabu_pdc_enable_pin(NABU_PDC_SPMI_PIN);
+	nabu_pdc_snapshot();
+
+	/*
+	 * nabu: the entry transient can fire before the platform entry and
+	 * make irq_pm_handle_wakeup() disable the child IRQ, which masks the
+	 * PON interrupt in the PMIC.  The SoC would then enter AOSS with its
+	 * only wake source masked and never come back (SDAM black box: the
+	 * round stops at 0xe1).  Re-arm the PMIC side here, while the SPMI bus
+	 * is still healthy - the 0xe0 mark is an SPMI write right above.
+	 */
+	nabu_pwrkey_irq_on();
+
 	return 0;
 }
 

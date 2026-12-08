@@ -102,6 +102,25 @@ static void nabu_pdc_save(void)
 	nabu_pdc_saved = true;
 }
 
+/*
+ * nabu: snapshot the real enable banks before the entry.  The syscore save
+ * runs once the PDC is already power collapsed and its registers cannot be
+ * read, so read them here (.prepare_late, PDC still up) instead of trusting
+ * the software shadow: the firmware enables wake pins this driver never
+ * touches and the restore must not clear them.
+ */
+void nabu_pdc_snapshot(void)
+{
+	int i;
+
+	if (pdc_version < PDC_VERSION_3_2)
+		for (i = 0; i < NABU_PDC_ENABLE_REGS; i++)
+			nabu_pdc_enabled[i] = pdc_reg_read(IRQ_ENABLE_BANK, i);
+
+	nabu_pdc_saved = true;
+}
+EXPORT_SYMBOL_GPL(nabu_pdc_snapshot);
+
 void nabu_pdc_restore(void)
 {
 	int i;

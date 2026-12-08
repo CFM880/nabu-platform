@@ -16,6 +16,9 @@
 /* re-write the saved per-pin configuration and the enable banks */
 void nabu_pdc_restore(void);
 
+/* read the enable banks into the shadow before the entry (PDC still up) */
+void nabu_pdc_snapshot(void);
+
 /* pin accessors, by absolute PDC pin number */
 void nabu_pdc_enable_pin(int pin);
 void nabu_pdc_disable_pin(int pin);

@@ -9,7 +9,12 @@ requires    = []
 
 overlay = "kernel-overlay"
 rules   = ["config/99-nabu-serial-wakeup.rules", "config/99-nabu-wifi-mac.rules"]
-systemd = ["system/nabu-dsp-suspend.service", "system/nabu-dsp-resume.service"]
+systemd = [
+    "system/nabu-dsp-suspend.service",
+    "system/nabu-dsp-resume.service",
+    "system/nabu-suspend-ring.service",
+    "system/nabu-sleep-log",
+]
 
 # Device tree and platform only; the nabu DTS compiles from the kernel tree, so
 # this module ships no .ko.  The USB CDC-ACM serial console lives in nabu-serial.
@@ -22,3 +27,9 @@ systemd = ["system/nabu-dsp-suspend.service", "system/nabu-dsp-resume.service"]
 "system/nabu-dsp-sleep" = "/usr/local/libexec/nabu-dsp-sleep"
 "system/nabu-dsp-suspend.service" = "/etc/systemd/system/nabu-dsp-suspend.service"
 "system/nabu-dsp-resume.service" = "/etc/systemd/system/nabu-dsp-resume.service"
+# Keep a persistent record of the SDAM suspend phases and flush the journal
+# around sleep, so a resume crash is still visible after the reset.
+"bin/nabu-suspend-ring" = "/usr/local/libexec/nabu-suspend-ring"
+"system/nabu-suspend-ring.service" = "/etc/systemd/system/nabu-suspend-ring.service"
+"system/nabu-sleep-log" = "/usr/lib/systemd/system-sleep/nabu-sleep-log"
+"config/50-nabu-journald.conf" = "/etc/systemd/journald.conf.d/50-nabu-journald.conf"

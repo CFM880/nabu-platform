@@ -1,0 +1,63 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Read the nabu PMIC SDAM suspend black box and write it to a persistent log.
+#
+# The kernel writes one byte per suspend phase to SDAM (0xb17e) and keeps the
+# last 16 bytes in a ring at 0xb160.  The PMIC SDAM is exposed by the SPMI
+# driver as the spmi_sdam1 nvmem, so this needs no kernel changes:
+#
+#   0xb160..0xb16f  ring of the last 16 phase marks
+#   0xb17e          the most recent mark
+#
+# The nvmem driver only accepts byte-sized reads, hence the dd loop below.
+
+set -eu
+
+nvmem=/sys/bus/nvmem/devices/spmi_sdam1/nvmem
+log=/var/log/nabu-suspend-ring.log
+
+[ -r "$nvmem" ] || exit 0
+
+# 0xb160 is offset 96 in this 128-byte nvmem window; byte 30 of the 32-byte
+# chunk is 0xb17e (the last mark).
+bytes=$(dd if="$nvmem" bs=1 skip=96 count=32 status=none 2>/dev/null |
+	od -An -v -tu1 | tr '\n' ' ')
+[ -n "$bytes" ] || exit 0
+
+ring=$(printf '%s\n' "$bytes" | awk '
+	{ for (i = 1; i <= 16; i++) printf "%02x%s", $i, (i == 16 ? "" : " ") }')
+last=$(printf '%s\n' "$bytes" | awk '{ print $31 }')
+
+name() {
+	case "$1" in
+	224) echo "platform prepare_late (e0)" ;;
+	225) echo "PSCI enter (e1)" ;;
+	226) echo "syscore resume (e2)" ;;
+	8)   echo "PM_SUSPEND_PREPARE (08)" ;;
+	5)   echo "pwrkey irq (05)" ;;
+	6)   echo "pwrkey suspend armed (06)" ;;
+	7)   echo "pwrkey device suspend (07)" ;;
+	9)   echo "pwrkey resume (09)" ;;
+	*)
+		if [ "$1" -ge 64 ] && [ "$1" -le 79 ]; then
+			echo "PON_INT_EN status (0x40|sts)"
+		else
+			echo "unknown"
+		fi
+		;;
+	esac
+}
+
+line=$(printf 'nabu-suspend-ring: date=%s boot=%s uptime=%ss last=0x%02x (%s) ring=[%s]' \
+	"$(date -Is)" \
+	"$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)" \
+	"$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)" \
+	"$last" "$(name "$last")" "$ring")
+
+printf '%s\n' "$line"
+
+# The boot service and the sleep hook run as root; a manual run may not.
+if [ "$(id -u)" = 0 ]; then
+	printf '%s\n' "$line" >>"$log"
+fi

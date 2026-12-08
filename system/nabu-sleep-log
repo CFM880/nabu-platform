@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# systemd-sleep hook: flush the journal around a suspend cycle and save the
+# PMIC SDAM phase ring after resume.  The ring survives a reset, so even a
+# crash in the display resume path leaves the last suspend phase behind.
+set -eu
+
+case "${1:-}" in
+pre)
+	# Persist the log written before the sleep entry; journald's default
+	# sync interval is minutes, which is too long for a resume crash.
+	journalctl --sync >/dev/null 2>&1 || true
+	;;
+post)
+	journalctl --sync >/dev/null 2>&1 || true
+	/usr/local/libexec/nabu-suspend-ring || true
+	;;
+esac

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-only
+[Unit]
+Description=Record the nabu SDAM suspend black box
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/nabu-suspend-ring
+
+[Install]
+WantedBy=multi-user.target
