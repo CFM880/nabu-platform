@@ -528,8 +528,6 @@ __setup("nabu.suspend_marks", nabu_suspend_marks_setup);
 
 void nabu_suspend_mark(u8 v)
 {
-	static u8 idx;
-
 	if (!nabu_pwrkey)
 		return;
 	/*
@@ -541,8 +539,13 @@ void nabu_suspend_mark(u8 v)
 		return;
 
 	regmap_write(nabu_pwrkey->regmap, NABU_SDAM_MARK_REG, v);
-	regmap_write(nabu_pwrkey->regmap,
-		     NABU_SDAM_RING_REG + (idx++ % NABU_SDAM_RING_LEN), v);
+	/*
+	 * nabu: a second write into the 16 byte ring used to follow.  The ring
+	 * is only nice to have and every extra SPMI transaction in the entry
+	 * phase is a chance to stall the suspend (measured: a failed round
+	 * stopped at 0xe0, i.e. before the next phase), so keep just the one
+	 * byte that says where it died.
+	 */
 }
 EXPORT_SYMBOL_GPL(nabu_suspend_mark);
 
