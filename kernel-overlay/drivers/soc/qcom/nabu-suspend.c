@@ -65,8 +65,9 @@ static int nabu_suspend_enter(suspend_state_t state)
 	 * Let the interrupt path run once before each attempt so the PMIC
 	 * latch and the arbiter status are acknowledged the normal way (the
 	 * generic chained flow, not a hand made EOI), and retry until the
-	 * state really sticks.  No PMIC/SDAM access is made here: the bus is
-	 * partly gated at this point and a transaction can stall.
+	 * state really sticks.  If that window instead consumes an armed
+	 * wakeup IRQ (which leaves its PMIC enable masked), stop and resume
+	 * instead of entering AOSS without a wake source.
 	 */
 	settle = (u64)arch_timer_get_rate() * NABU_SETTLE_MS / 1000;
 
@@ -89,6 +90,23 @@ static int nabu_suspend_enter(suspend_state_t state)
 		local_irq_enable();
 		cpu_relax();
 		local_irq_disable();
+
+		/*
+		 * A wakeup IRQ that fires in the window above is not handed to
+		 * its handler: suspend_device_irqs() armed it, so the flow
+		 * handler calls irq_pm_handle_wakeup(), which disables the IRQ
+		 * and lets the PMIC irqchip mask it (qpnpint_irq_mask writes
+		 * PON_INT_EN_CLR for the power key) and records the abort via
+		 * pm_system_wakeup().  Entering AOSS now would sleep with the
+		 * only wake source masked in the PMIC and never wake up - the
+		 * SDAM last mark stays 0xe1.  Bail out instead and let the PM
+		 * core resume; resume_device_irqs() unmasks the IRQ (PON Int
+		 * enable is written back) and re-arms it for the next round.
+		 */
+		if (pm_wakeup_pending()) {
+			nabu_suspend_mark(0xe3);
+			break;
+		}
 
 		t = arch_timer_read_counter();
 		psci_cpu_suspend_enter(NABU_PSCI_SUSPEND_STATE);
