@@ -15,7 +15,8 @@
  *
  * The key interrupt and the PDC pin that carries the SPMI arbiter summary are
  * armed by pm8941_pwrkey_suspend(), which runs during the device suspend
- * phase with a healthy SPMI bus.  This function must not touch the PMIC at
+ * phase with a healthy SPMI bus.  Apart from the single SDAM phase marker
+ * written at the top of .enter(), the entry must not touch the PMIC at
  * all: the SPMI arbiter and the PMIC are already partially gated when the
  * platform entry runs, and a stalled SPMI transaction hangs the machine with
  * interrupts disabled (measured - the hang moves to wherever a PMIC register
@@ -49,6 +50,9 @@ static int nabu_suspend_enter(suspend_state_t state)
 
 	if (!psci_ops.cpu_suspend)
 		return -EOPNOTSUPP;
+
+	/* phase marker: about to hand the SoC to PSCI (SDAM black box) */
+	nabu_suspend_mark(0xe1);
 
 	/*
 	 * PSCI returns immediately while any interrupt is pending at the GIC,
@@ -109,14 +113,7 @@ static int nabu_suspend_enter(suspend_state_t state)
  */
 static int nabu_suspend_prepare_late(void)
 {
-	/*
-	 * Phase marker: the device suspend phase is over and the SPMI bus is
-	 * still healthy here.  Nothing after this point may touch the PMIC -
-	 * the entry itself runs with RPMh/SPMI already partly gated, and a
-	 * single stalled transaction hangs the machine with IRQs off.  That is
-	 * exactly what happened with the 0xe1 marker in .enter(): the failing
-	 * boot left 0xe0 as the last mark, i.e. it died writing 0xe1.
-	 */
+	/* phase marker: platform entry prepared, CPUs about to go down */
 	nabu_suspend_mark(0xe0);
 	nabu_pdc_enable_pin(NABU_PDC_SPMI_PIN);
 	nabu_pdc_snapshot();
@@ -145,6 +142,8 @@ static const struct platform_suspend_ops nabu_suspend_ops = {
  */
 static void nabu_syscore_resume(void *data)
 {
+	/* phase marker: .enter() returned, the SoC really woke up */
+	nabu_suspend_mark(0xe2);
 	nabu_pwrkey_allow_wake();
 }
 

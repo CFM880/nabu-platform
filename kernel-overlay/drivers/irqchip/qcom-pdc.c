@@ -97,6 +97,30 @@ static u32 nabu_pdc_cfg[NABU_PDC_MAX_PIN];
 static bool nabu_pdc_cfg_set[NABU_PDC_MAX_PIN];
 static bool nabu_pdc_saved;
 
+/*
+ * nabu: only the enable banks that cover pins described in qcom,pdc-ranges
+ * exist in the hardware (SM8150: pins 0..125, i.e. banks 0..3).  Reads of
+ * the unimplemented banks 4..7 have no slave to answer and stall the bus,
+ * so never touch them.
+ */
+static unsigned int nabu_pdc_nbanks = NABU_PDC_ENABLE_REGS;
+
+static unsigned int nabu_pdc_hw_banks(void)
+{
+	unsigned int max_pin = 0;
+	int i;
+
+	for (i = 0; i < pdc_region_cnt; i++) {
+		unsigned int end = pdc_region[i].pin_base + pdc_region[i].cnt;
+
+		if (end > max_pin)
+			max_pin = end;
+	}
+
+	max_pin = min_t(unsigned int, max_pin, NABU_PDC_MAX_PIN);
+	return max_t(unsigned int, DIV_ROUND_UP(max_pin, 32), 1);
+}
+
 static void nabu_pdc_save(void)
 {
 	nabu_pdc_saved = true;
@@ -114,7 +138,7 @@ void nabu_pdc_snapshot(void)
 	int i;
 
 	if (pdc_version < PDC_VERSION_3_2)
-		for (i = 0; i < NABU_PDC_ENABLE_REGS; i++)
+		for (i = 0; i < nabu_pdc_nbanks; i++)
 			nabu_pdc_enabled[i] = pdc_reg_read(IRQ_ENABLE_BANK, i);
 
 	nabu_pdc_saved = true;
@@ -147,7 +171,7 @@ void nabu_pdc_restore(void)
 		 * them on HW where the per-pin enable really lives there.
 		 * From 3.2 on the enable bit is part of IRQ_i_CFG above.
 		 */
-		if (pdc_version < PDC_VERSION_3_2)
+		if (pdc_version < PDC_VERSION_3_2 && i < nabu_pdc_nbanks)
 			pdc_reg_write(IRQ_ENABLE_BANK, i, nabu_pdc_enabled[i]);
 	}
 }
@@ -569,6 +593,8 @@ static int pdc_setup_pin_mapping(struct device_node *np)
 		for (i = 0; i < pdc_region[n].cnt; i++)
 			__pdc_enable_intr(i + pdc_region[n].pin_base, 0);
 	}
+
+	nabu_pdc_nbanks = nabu_pdc_hw_banks();
 
 	return 0;
 }
